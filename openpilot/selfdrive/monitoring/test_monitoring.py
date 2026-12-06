@@ -72,6 +72,24 @@ class TestMonitoring(OpenpilotTestCase):
     assert all(a == 0 for a in alert_lvls)
     assert d_status.active_policy == log.DriverMonitoringState.MonitoringPolicy.vision
 
+  # LHD gets 50% more yaw allowance towards the window only; the other side and RHD keep the default
+  def test_window_side_yaw_threshold(self):
+    def pose_distracted(yaw_error, rhd=False):
+      DM = DriverMonitoring()
+      DM.wheel_on_right = rhd
+      DM.pose.yaw = dm_settings._YAW_NATURAL_OFFSET + yaw_error
+      DM.pose.pitch = dm_settings._PITCH_NATURAL_OFFSET
+      DM._get_distracted_types()
+      return DM.distracted_types['pose']
+
+    base = dm_settings._POSE_YAW_THRESHOLD
+    assert not pose_distracted(-base * 1.45)
+    assert pose_distracted(-base * 1.55)
+    assert not pose_distracted(base * 0.95)
+    assert pose_distracted(base * 1.05)
+    assert not pose_distracted(-base * 0.95, rhd=True)
+    assert pose_distracted(-base * 1.05, rhd=True)
+
   # engaged, driver is distracted and does nothing
   def test_fully_distracted_driver(self):
     alert_lvls, d_status = self._run_seq(always_distracted, always_false, always_true, always_false)

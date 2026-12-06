@@ -135,7 +135,9 @@ class BuildMetadata:
 
   @property
   def channel_type(self) -> str:
-    if self.channel.endswith("-tici"):
+    # every branch of this backport fork is built on staging-tici, so branches like
+    # dev-tici-2027 and detached checkouts ("HEAD") are comma three (tici) builds too
+    if self.channel.endswith("-tici") or "-tici-" in self.channel or self.channel == "HEAD":
       return "tici"
     elif self.development_channel:
       return "development"

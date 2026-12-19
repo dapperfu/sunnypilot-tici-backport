@@ -10,6 +10,7 @@ from cereal import log, custom
 from opendbc.car import structs
 from opendbc.car.hyundai.values import HyundaiFlags
 from openpilot.common.params import Params
+from openpilot.common.realtime import DT_CTRL
 from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake, read_steering_mode_param, get_mads_limited_brands
 from openpilot.sunnypilot.mads.state import StateMachine, GEARS_ALLOW_PAUSED_SILENT
 
@@ -22,6 +23,7 @@ SafetyModel = structs.CarParams.SafetyModel
 
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
+AUTO_ENGAGE_DELAY_S = 10.
 
 
 class ModularAssistiveDrivingSystem:
@@ -52,6 +54,29 @@ class ModularAssistiveDrivingSystem:
     self.main_enabled_toggle = self.params.get_bool("MadsMainCruiseAllowed")
     self.steering_mode_on_brake = read_steering_mode_param(self.CP, self.params)
     self.unified_engagement_mode = self.params.get_bool("MadsUnifiedEngagementMode")
+
+    # Auto-engage: once per drive, enable MADS lateral after a countdown (lateral only; long still needs SET)
+    self.auto_engage_toggle = self.params.get_bool("MadsAutoEngage")
+    self.auto_engage_frames = 0
+    self.auto_engage_done = False
+
+  def update_auto_engage(self, CS: structs.CarState) -> None:
+    if not self.auto_engage_toggle or self.auto_engage_done or not self.selfdrive.initialized:
+      return
+
+    # The driver engaged or disengaged manually: never override their choice this drive
+    if self.enabled or self.selfdrive.enabled:
+      self.auto_engage_done = True
+      return
+
+    ready = (CS.cruiseState.available or self.allow_always or self.no_main_cruise) and \
+            CS.gearShifter in (GearShifter.drive, GearShifter.low, GearShifter.manumatic) and \
+            not CS.doorOpen and not CS.seatbeltUnlatched and not CS.brakePressed and not CS.gasPressed
+    self.auto_engage_frames = self.auto_engage_frames + 1 if ready else 0
+
+    if self.auto_engage_frames * DT_CTRL >= AUTO_ENGAGE_DELAY_S:
+      self.events_sp.add(EventNameSP.lkasEnable)
+      self.auto_engage_done = True
 
   def read_params(self):
     self.main_enabled_toggle = self.params.get_bool("MadsMainCruiseAllowed")
@@ -191,6 +216,7 @@ class ModularAssistiveDrivingSystem:
       return
 
     self.update_events(CS)
+    self.update_auto_engage(CS)
 
     if not self.CP.passive and self.selfdrive.initialized:
       self.enabled, self.active = self.state_machine.update()

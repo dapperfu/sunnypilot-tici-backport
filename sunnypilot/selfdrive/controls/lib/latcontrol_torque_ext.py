@@ -16,7 +16,6 @@ class LatControlTorqueExt(NeuralNetworkLateralControl):
              desired_lateral_accel, actual_lateral_accel, lateral_accel_deadzone, gravity_adjusted_lateral_accel,
              desired_curvature, actual_curvature, steer_limited_by_safety, output_torque):
     self._ff = ff
-    self._pid = pid
     self._pid_log = pid_log
     self._setpoint = setpoint
     self._measurement = measurement
@@ -31,6 +30,7 @@ class LatControlTorqueExt(NeuralNetworkLateralControl):
     self._output_torque = output_torque
 
     self.update_calculations(CS, VM, desired_lateral_accel)
+    self.update_jerk_aware_torque_control(CS, roll_compensation, gravity_adjusted_lateral_accel)
     self.update_neural_network_feedforward(CS, params, calibrated_pose)
 
     return self._pid_log, self._output_torque

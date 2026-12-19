@@ -24,6 +24,16 @@ SafetyModel = structs.CarParams.SafetyModel
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 AUTO_ENGAGE_DELAY_S = 10.
+# Not a registered param (params are prebuilt on this branch): stored as a plain file, default on.
+AUTO_ENGAGE_FILE = "/data/community/mads_auto_engage"
+
+
+def read_auto_engage_toggle() -> bool:
+  try:
+    with open(AUTO_ENGAGE_FILE) as f:
+      return f.read().strip() != "0"
+  except OSError:
+    return True
 
 
 class ModularAssistiveDrivingSystem:
@@ -56,7 +66,7 @@ class ModularAssistiveDrivingSystem:
     self.unified_engagement_mode = self.params.get_bool("MadsUnifiedEngagementMode")
 
     # Auto-engage: once per drive, enable MADS lateral after a countdown (lateral only; long still needs SET)
-    self.auto_engage_toggle = self.params.get_bool("MadsAutoEngage")
+    self.auto_engage_toggle = read_auto_engage_toggle()
     self.auto_engage_frames = 0
     self.auto_engage_done = False
 
